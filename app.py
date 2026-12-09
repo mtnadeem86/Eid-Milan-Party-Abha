@@ -1,12 +1,10 @@
 """Eid Milan Party Booking - Streamlit + Groq (AI welcome text) + GitHub (data storage)."""
 import base64, html, io, json, os
 
-import barcode
 import requests
 import segno
 import streamlit as st
 import streamlit.components.v1 as components
-from barcode.writer import SVGWriter
 from groq import Groq
 
 # ---------------- Event settings (edit here) ----------------
@@ -112,18 +110,25 @@ def welcome_text(name, total):
 
 
 # ---------------- Entry pass ----------------
-def barcode_uri(code):
-    """Code128 barcode: wide bars, tall, black on white, quiet zones - easy for phone scanners."""
-    buf = io.BytesIO()
-    barcode.get("code128", code, writer=SVGWriter()).write(
-        buf, {"write_text": False, "module_width": 0.4, "module_height": 22, "quiet_zone": 5})
-    return "data:image/svg+xml;base64," + base64.b64encode(buf.getvalue()).decode()
+def who_text(r):
+    """Short description of who is attending."""
+    if r["mode"] == "single":
+        return "1 single person" if r["adults"] == 1 else f"{r['adults']} single persons"
+    kids = f" + {r['children']} children" if r["children"] else ""
+    return f"{r['adults']} adults{kids}"
 
 
-def qr_uri(code):
-    """QR code (PNG) with the same pass number - phone cameras read QR directly."""
+def qr_uri(r, code):
+    """Standard QR code. Scanning it with any phone camera shows the attendee details as text."""
+    text = (f"{EVENT['name'].upper()} - ENTRY PASS\n"
+            f"Pass: {code}\n"
+            f"Name: {r['first']} {r['second']}\n"
+            f"Total participants: {r['adults'] + r['children']}\n"
+            f"Attending: {who_text(r)}\n"
+            f"Date: {EVENT['date']} {EVENT['time']}\n"
+            f"Venue: {EVENT['venue']}")
     buf = io.BytesIO()
-    segno.make_qr(code, error="m").save(buf, kind="png", scale=8, border=4, dark="#000000", light="#ffffff")
+    segno.make_qr(text, error="m").save(buf, kind="png", scale=8, border=4, dark="#000000", light="#ffffff")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
@@ -162,7 +167,7 @@ clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)}
 .box img{width:100%;display:block}
 .code{font:700 18px 'Courier New',monospace;letter-spacing:3px;margin-top:6px}
 .hint{font-size:12px;color:#444;margin-top:4px}
-.qr{width:170px;margin:0 auto}.qr img{image-rendering:pixelated}
+.qr{width:230px;max-width:100%;margin:0 auto}.qr img{image-rendering:pixelated}
 .msg{font-style:italic;font-size:14px;margin-top:14px;color:#3b4a44}
 </style>"""
 
@@ -170,10 +175,7 @@ clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)}
 def pass_html(r):
     e, code = html.escape, f"EM26-{r['id']:05d}"
     total = r["adults"] + r["children"]
-    if r["mode"] == "single":
-        who = "Single" if r["adults"] == 1 else f"{r['adults']} singles: you + {r['adults'] - 1}"
-    else:
-        who = f"{r['adults']} adult(s) + {r['children']} child(ren)"
+    who = who_text(r)
     parts = EVENT["date"].split("-")
     day, mon = (parts[0], parts[1].upper()) if len(parts) >= 2 else (EVENT["date"], "")
     return PASS_CSS + f"""<div class="wrap">{LANTERN.format(side="l")}{LANTERN.format(side="r")}
@@ -185,15 +187,13 @@ def pass_html(r):
 <div class="c"><div class="day">{e(day)}</div><div class="mon">{e(mon)}</div></div>
 <div><div class="lab">Participants</div><div class="val">{total}</div><div class="small">{e(who)}</div></div></div>
 <div class="venue">{e(EVENT['venue'])}</div>
-<div class="box"><img alt="barcode" src="{barcode_uri(code)}"><div class="code">{code}</div>
-<div class="hint">Show this barcode at the entry gate</div></div>
-<div class="box"><div class="qr"><img alt="QR code" src="{qr_uri(code)}"></div>
-<div class="hint">Phone camera or QR scanner: scan this code</div></div>
+<div class="box"><div class="qr"><img alt="QR code" src="{qr_uri(r, code)}"></div>
+<div class="code">{code}</div><div class="hint">Scan with your phone camera to see the pass details</div></div>
 <div class="msg">{e(r.get('welcome', ''))}</div></div></div>"""
 
 
 def show_pass(r):
-    components.html(pass_html(r), height=900)
+    components.html(pass_html(r), height=780)
     st.download_button("⬇️ Download entry pass", pass_html(r), f"entry-pass-{r['id']}.html",
                        "text/html", use_container_width=True)
 
