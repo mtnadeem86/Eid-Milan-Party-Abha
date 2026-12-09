@@ -3,6 +3,7 @@ import base64, html, io, json, os
 
 import barcode
 import requests
+import segno
 import streamlit as st
 import streamlit.components.v1 as components
 from barcode.writer import SVGWriter
@@ -112,10 +113,58 @@ def welcome_text(name, total):
 
 # ---------------- Entry pass ----------------
 def barcode_uri(code):
+    """Code128 barcode: wide bars, tall, black on white, quiet zones - easy for phone scanners."""
     buf = io.BytesIO()
     barcode.get("code128", code, writer=SVGWriter()).write(
-        buf, {"write_text": False, "module_height": 16, "quiet_zone": 3})
+        buf, {"write_text": False, "module_width": 0.4, "module_height": 22, "quiet_zone": 5})
     return "data:image/svg+xml;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def qr_uri(code):
+    """QR code (PNG) with the same pass number - phone cameras read QR directly."""
+    buf = io.BytesIO()
+    segno.make_qr(code, error="m").save(buf, kind="png", scale=8, border=4, dark="#000000", light="#ffffff")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+LANTERN = """<svg class="lan {side}" viewBox="0 0 40 110" xmlns="http://www.w3.org/2000/svg">
+<line x1="20" y1="0" x2="20" y2="14" stroke="#b8893a" stroke-width="1.5"/>
+<path d="M11 17h18l-4-7H15z" fill="#b8893a"/>
+<rect x="9" y="17" width="22" height="46" rx="5" fill="#f5a623" stroke="#b8893a" stroke-width="3"/>
+<rect x="14" y="22" width="12" height="36" rx="4" fill="#ffe08a"/>
+<path d="M9 63h22l-4 8H13z" fill="#b8893a"/>
+<line x1="14" y1="71" x2="14" y2="94" stroke="#b8893a" stroke-width="2"/>
+<line x1="20" y1="71" x2="20" y2="100" stroke="#b8893a" stroke-width="2"/>
+<line x1="26" y1="71" x2="26" y2="94" stroke="#b8893a" stroke-width="2"/></svg>"""
+
+PASS_CSS = """<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif}
+.wrap{position:relative;max-width:460px;margin:0 auto;background:linear-gradient(160deg,#0d6b57,#07443a);
+border-radius:20px;padding:14px;border:3px solid #c9a24a;box-sizing:border-box}
+.lan{position:absolute;top:0;width:38px}.lan.l{left:12px}.lan.r{right:12px}
+.panel{background:radial-gradient(circle at 50% 25%,#fffdf5,#efe5c8);border:2px solid #c9a24a;
+border-radius:50% 50% 16px 16px / 70px 70px 16px 16px;padding:30px 16px 20px;text-align:center;color:#174a4a}
+.top{padding:0 34px}
+.orn{color:#c9a24a;font-size:20px;letter-spacing:6px}
+.title{font:900 clamp(24px,8.5vw,38px)/1 Impact,'Arial Black',Arial,sans-serif;letter-spacing:1px;margin-top:6px;white-space:nowrap}
+.party{font:italic 700 clamp(26px,8vw,36px)/1 'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;
+color:#6b3f2a;margin:-4px 0 12px;transform:rotate(-5deg);text-shadow:1px 1px 0 #fff,-1px -1px 0 #fff}
+.pill{display:inline-block;background:#174a4a;color:#fff;font-weight:800;letter-spacing:2px;padding:10px 30px;font-size:15px;
+clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)}
+.guest{font-size:24px;font-weight:800;color:#0b5d4b;margin:12px 0 4px;word-break:break-word}
+.row{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:12px 0}
+.row .c{border-left:2px dotted #8a7a55;border-right:2px dotted #8a7a55;padding:0 12px}
+.lab{font:italic 16px 'Brush Script MT','Segoe Script',cursive;color:#6b3f2a}
+.val{font-weight:800;font-size:17px;line-height:1.25}.small{font-size:12px;font-weight:600}
+.day{font:900 46px/1 Impact,'Arial Black',Arial,sans-serif}.mon{font-weight:800;color:#6b3f2a;font-size:20px;letter-spacing:2px}
+.venue{font-weight:800;font-size:15px;text-transform:uppercase;line-height:1.35;margin:6px 0 4px}
+.box{background:#fff;border-radius:12px;padding:14px 12px 10px;margin:16px 0 0;border:1px solid #ddd;color:#000}
+.box img{width:100%;display:block}
+.code{font:700 18px 'Courier New',monospace;letter-spacing:3px;margin-top:6px}
+.hint{font-size:12px;color:#444;margin-top:4px}
+.qr{width:170px;margin:0 auto}.qr img{image-rendering:pixelated}
+.msg{font-style:italic;font-size:14px;margin-top:14px;color:#3b4a44}
+</style>"""
 
 
 def pass_html(r):
@@ -125,20 +174,26 @@ def pass_html(r):
         who = "Single" if r["adults"] == 1 else f"{r['adults']} singles: you + {r['adults'] - 1}"
     else:
         who = f"{r['adults']} adult(s) + {r['children']} child(ren)"
-    return f"""<div style="font-family:Arial,sans-serif;background:#0b6b3a;color:#fff;border-radius:22px;
-padding:24px;text-align:center;border:4px solid #07502b;max-width:460px;margin:auto">
-<div style="font-size:28px;font-weight:800">{e(EVENT['name'])}</div><div style="opacity:.85">ENTRY PASS</div>
-<div style="font-size:26px;font-weight:800;margin:14px 0 4px">{e(r['first'])} {e(r['second'])}</div>
-<div style="font-size:19px">Participants: <b>{total}</b> ({who})</div>
-<div style="font-size:19px;margin-top:8px">{e(EVENT['date'])} &bull; {e(EVENT['time'])}</div>
-<div style="font-size:19px">{e(EVENT['venue'])}</div>
-<div style="background:#fff;border-radius:14px;padding:12px;margin:18px auto 6px;max-width:400px">
-<img src="{barcode_uri(code)}" style="width:100%"><div style="color:#14211a;font:700 18px monospace;letter-spacing:2px">{code}</div></div>
-<div style="font-size:15px;opacity:.9;font-style:italic;margin-top:12px">{e(r.get('welcome', ''))}</div></div>"""
+    parts = EVENT["date"].split("-")
+    day, mon = (parts[0], parts[1].upper()) if len(parts) >= 2 else (EVENT["date"], "")
+    return PASS_CSS + f"""<div class="wrap">{LANTERN.format(side="l")}{LANTERN.format(side="r")}
+<div class="panel"><div class="top"><div class="orn">✦ ☪ ✦</div>
+<div class="title">EID MILAN</div><div class="party">Party</div></div>
+<div class="pill">ENTRY PASS</div>
+<div class="guest">{e(r['first'])} {e(r['second'])}</div>
+<div class="row"><div><div class="lab">Time</div><div class="val">{e(EVENT['time'])}</div></div>
+<div class="c"><div class="day">{e(day)}</div><div class="mon">{e(mon)}</div></div>
+<div><div class="lab">Participants</div><div class="val">{total}</div><div class="small">{e(who)}</div></div></div>
+<div class="venue">{e(EVENT['venue'])}</div>
+<div class="box"><img alt="barcode" src="{barcode_uri(code)}"><div class="code">{code}</div>
+<div class="hint">Show this barcode at the entry gate</div></div>
+<div class="box"><div class="qr"><img alt="QR code" src="{qr_uri(code)}"></div>
+<div class="hint">Phone camera or QR scanner: scan this code</div></div>
+<div class="msg">{e(r.get('welcome', ''))}</div></div></div>"""
 
 
 def show_pass(r):
-    components.html(pass_html(r), height=620)
+    components.html(pass_html(r), height=900)
     st.download_button("⬇️ Download entry pass", pass_html(r), f"entry-pass-{r['id']}.html",
                        "text/html", use_container_width=True)
 
