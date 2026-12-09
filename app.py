@@ -121,7 +121,10 @@ def barcode_uri(code):
 def pass_html(r):
     e, code = html.escape, f"EM26-{r['id']:05d}"
     total = r["adults"] + r["children"]
-    who = "Single" if r["mode"] == "single" else f"{r['adults']} adult(s) + {r['children']} child(ren)"
+    if r["mode"] == "single":
+        who = "Single" if r["adults"] == 1 else f"{r['adults']} singles: you + {r['adults'] - 1}"
+    else:
+        who = f"{r['adults']} adult(s) + {r['children']} child(ren)"
     return f"""<div style="font-family:Arial,sans-serif;background:#0b6b3a;color:#fff;border-radius:22px;
 padding:24px;text-align:center;border:4px solid #07502b;max-width:460px;margin:auto">
 <div style="font-size:28px;font-weight:800">{e(EVENT['name'])}</div><div style="opacity:.85">ENTRY PASS</div>
@@ -172,7 +175,10 @@ with tab_reg:
         st.subheader("2. Attending as")
         mode = st.radio("Attending as", ["Single", "With family"], horizontal=True, label_visibility="collapsed")
         adults, children = 1, 0
-        if mode == "With family":
+        if mode == "Single":
+            joining = st.selectbox("How many other single persons will join you?", range(0, 11))
+            adults = 1 + joining  # you + the friends joining you (no children option for singles)
+        else:
             adults = st.selectbox("Adults (including you)", range(2, 11))
             children = st.selectbox("Children below 10 years", range(0, 11))
 
