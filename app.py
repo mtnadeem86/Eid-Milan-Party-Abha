@@ -1,5 +1,5 @@
 """Eid Milan Party Booking - Streamlit + Groq (AI welcome text) + GitHub (data storage)."""
-import base64, html, io, json, os
+import base64, csv, html, io, json, os
 
 import requests
 import segno
@@ -193,9 +193,13 @@ def pass_html(r):
 
 
 def show_pass(r):
-    components.html(pass_html(r), height=780)
-    st.download_button("⬇️ Download entry pass", pass_html(r), f"entry-pass-{r['id']}.html",
-                       "text/html", use_container_width=True)
+    page_html = pass_html(r)
+    if hasattr(st, "iframe"):  # newer Streamlit
+        st.iframe(page_html, height=780)
+    else:  # older Streamlit
+        components.html(page_html, height=780)
+    st.download_button("⬇️ Download entry pass", page_html, f"entry-pass-{r['id']}.html",
+                       "text/html", width="stretch")
 
 
 # ---------------- Load data ----------------
@@ -207,7 +211,7 @@ except Exception as ex:
 
 st.title("🌙 " + EVENT["name"])
 st.caption(f"📅 {EVENT['date']}  ⏰ {EVENT['time']}  📍 {EVENT['venue']}")
-tab_reg, tab_pass, tab_dash, tab_admin = st.tabs(["Register", "My Pass", "Dashboard", "Dishes (admin)"])
+tab_reg, tab_pass, tab_dash, tab_admin = st.tabs(["Register", "My Pass", "Dashboard", "Admin"])
 
 # ---------------- Register ----------------
 with tab_reg:
@@ -216,7 +220,7 @@ with tab_reg:
         if reg:
             st.success("Registration complete! Here is your entry pass.")
             show_pass(reg)
-        if st.button("Register another person", use_container_width=True):
+        if st.button("Register another person", width="stretch"):
             del st.session_state["last_id"]
             st.rerun()
     else:
@@ -248,7 +252,7 @@ with tab_reg:
         st.subheader("5. Undertaking")
         agree = st.checkbox(UNDERTAKING)
 
-        if st.button("Register & get entry pass", type="primary", use_container_width=True):
+        if st.button("Register & get entry pass", type="primary", width="stretch"):
             digits = lambda s: sum(c.isdigit() for c in s)
             errors = []
             if not first.strip() or not second.strip():
@@ -322,29 +326,55 @@ with tab_dash:
         for name, n in sorted(custom.items(), key=lambda x: -x[1]):
             st.markdown(f"**{name}** — {n}")
 
-# ---------------- Dishes admin (add / edit / delete) ----------------
+# ---------------- Admin: registered people + dishes ----------------
 with tab_admin:
     password = secret("ADMIN_PASSWORD")
-    if password and st.text_input("Admin password", type="password") != password:
-        st.info("Enter the admin password to manage dishes.")
+    if not password:
+        st.error("Admin is locked. Add ADMIN_PASSWORD in the app secrets to use this page.")
+    elif st.text_input("Admin password", type="password") != password:
+        st.info("Enter the admin password.")
     else:
-        st.subheader("Add a dish")
-        new = st.text_input("New dish name", key="new_dish")
-        if st.button("Add dish", use_container_width=True) and new.strip():
-            if new.strip() in data["dishes"]:
-                st.error("That dish already exists.")
-            else:
-                update(lambda d: d["dishes"].append(new.strip()))
-                st.rerun()
-        st.subheader(f"Dish list ({len(data['dishes'])})")
-        for i, name in enumerate(data["dishes"]):
-            edited = st.text_input("Dish", name, key=f"edit_{i}", label_visibility="collapsed")
-            b1, b2 = st.columns(2)
-            if b1.button("Save", key=f"save_{i}", use_container_width=True) and edited.strip():
-                update(lambda d, n=name, e=edited.strip():
-                       d["dishes"].__setitem__(d["dishes"].index(n), e) if n in d["dishes"] else None)
-                st.rerun()
-            if b2.button("Delete", key=f"del_{i}", use_container_width=True):
-                update(lambda d, n=name: d["dishes"].remove(n) if n in d["dishes"] else None)
-                st.rerun()
-        st.caption(f"“{PAY_ONLY}” is always shown last on the booking form.")
+        t_people, t_dishes = st.tabs(["Registered people", "Manage dishes"])
+
+        with t_people:
+            rows = [{
+                "Pass no": f"EM26-{r['id']:05d}", "First name": r["first"], "Second name": r["second"],
+                "Mobile": r["mobile"], "WhatsApp": r["whatsapp"], "Email": r["email"],
+                "Attending": who_text(r), "Adults": r["adults"], "Children": r["children"],
+                "Total": r["adults"] + r["children"], "Dishes": ", ".join(r["dishes"]),
+                "Custom dishes": ", ".join(r["custom"]), "Will pay money": "Yes" if r["pay_only"] else "",
+            } for r in data["regs"]]
+            search = st.text_input("Search by name, mobile or email").strip().lower()
+            if search:
+                rows = [x for x in rows if search in " ".join(str(v) for v in x.values()).lower()]
+            st.write(f"**{len(rows)}** registration(s)")
+            st.dataframe(rows, width="stretch", hide_index=True)
+            if rows:
+                buf = io.StringIO()
+                writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+                st.download_button("⬇️ Download list (Excel / CSV)", buf.getvalue().encode("utf-8-sig"),
+                                   "registrations.csv", "text/csv", width="stretch")
+
+        with t_dishes:
+            st.subheader("Add a dish")
+            new = st.text_input("New dish name", key="new_dish")
+            if st.button("Add dish", width="stretch") and new.strip():
+                if new.strip() in data["dishes"]:
+                    st.error("That dish already exists.")
+                else:
+                    update(lambda d: d["dishes"].append(new.strip()))
+                    st.rerun()
+            st.subheader(f"Dish list ({len(data['dishes'])})")
+            for i, name in enumerate(data["dishes"]):
+                edited = st.text_input("Dish", name, key=f"edit_{i}", label_visibility="collapsed")
+                b1, b2 = st.columns(2)
+                if b1.button("Save", key=f"save_{i}", width="stretch") and edited.strip():
+                    update(lambda d, n=name, e=edited.strip():
+                           d["dishes"].__setitem__(d["dishes"].index(n), e) if n in d["dishes"] else None)
+                    st.rerun()
+                if b2.button("Delete", key=f"del_{i}", width="stretch"):
+                    update(lambda d, n=name: d["dishes"].remove(n) if n in d["dishes"] else None)
+                    st.rerun()
+            st.caption(f"“{PAY_ONLY}” is always shown last on the booking form.")
