@@ -1,0 +1,51 @@
+{
+  "dishes": [
+    "Chicken Biryani",
+    "Mutton Biryani",
+    "Chicken Pulao",
+    "Chicken Karahi",
+    "Mutton Karahi",
+    "Nihari",
+    "Haleem",
+    "Chicken Korma",
+    "Aloo Gosht",
+    "Daal Chana",
+    "Seekh Kebab",
+    "Chapli Kebab",
+    "Chicken Tikka",
+    "Chana Chaat",
+    "Samosa",
+    "Pakora",
+    "Raita",
+    "Naan / Roti",
+    "Mixed Salad",
+    "Kheer",
+    "Gulab Jamun",
+    "Zarda",
+    "Sheer Khurma",
+    "Lassi / Soft Drinks",
+    "Disposable utensils (plates, cups, spoons)"
+  ],
+  "regs": [
+    {
+      "first": "Tariq",
+      "second": "Nadeem",
+      "mobile": "0598589322",
+      "whatsapp": "0598589322",
+      "email": "engr.tariqpe@gmail.com",
+      "mode": "family",
+      "adults": 2,
+      "children": 2,
+      "pay_only": false,
+      "dishes": [
+        "Chicken Tikka",
+        "Chana Chaat"
+      ],
+      "custom": [
+        "Nothing"
+      ],
+      "welcome": "Eid Mubarak, Tariq! We look forward to celebrating Eid Milan with you.",
+      "id": 1
+    }
+  ]
+}
